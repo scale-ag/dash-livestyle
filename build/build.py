@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Gera a dashboard estática (dist/index.html) da Live Style a partir de 5 abas em
-3 planilhas (todas SOMENTE LEITURA — o build só lê via gviz/CSV):
+Gera a dashboard estática (dist/index.html) da Live Style. Fontes (SOMENTE LEITURA):
 
-  Planilha "Dash LiveStyle" (tráfego, Adveronix):
-    - "Página1"            -> gasto/impressões/cliques/page views dos CANTORES (LSC)
-    - "EVT Presencial SP"  -> idem do EVENTO presencial SP (EVT)
-    - "Seguidores "        -> campanha de seguidores do Instagram (coluna H à mão)
-    A coluna "Leads" da extração são eventos da Meta e NÃO é usada como resultado.
+  Meta Ads — API de Insights da Meta (Graph API), com o token do usuário de
+  sistema da BM (env META_ACCESS_TOKEN, secret do GitHub Actions). Por anúncio e
+  por dia: campanha, conjunto, anúncio, gasto, impressões, cliques no link
+  (inline_link_clicks) e landing page views. O painel de cada campanha sai do
+  prefixo do nome: LSC = cantores, EVT = evento, LIVE = seguidores.
+  Os "leads" da Meta NÃO são usados como resultado.
+
+  Planilha "Dash LiveStyle", aba "Seguidores " -> SÓ a coluna H (seguidores
+  ganhos, lançados à mão), cruzada com a API por dia + anúncio. A API de anúncios
+  não informa seguidores ganhos.
 
   Planilha "Leads - LiveStyle", aba "Leads"            -> cadastros de cantores
   Planilha "Artista Ilimitado", aba "Leads Jornada"    -> inscrições do evento
@@ -29,10 +33,10 @@ cadastro entra no total, sem campanha ("sem vínculo").
 O build NÃO agrega: exporta registros brutos e toda a lógica (período, filtros,
 imposto, KPIs, tabelas, gráficos) roda no navegador (app.js).
 
-Teste local (CSVs baixados das abas; não commitar):
-  python build/build.py --meta-lsc-file lsc_meta.csv --meta-evt-file evt_meta.csv \
-      --seg-file seg.csv --leads-lsc-file leads_lsc.csv --leads-evt-file leads_evt.csv \
-      --out dist/index.html
+Teste local (arquivos baixados; não commitar):
+  python build/build.py --meta-api-file api.json --seg-file seg.csv \
+      --leads-lsc-file leads_lsc.csv --leads-evt-file leads_evt.csv --out dist/index.html
+  (api.json = lista de linhas da API de Insights, level=ad, time_increment=1)
 """
 from __future__ import annotations
 
@@ -44,6 +48,7 @@ import os
 import re
 import sys
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
@@ -194,58 +199,94 @@ def utm_from_url(url: str) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# Meta Ads (Página1 / EVT Presencial SP)
+# Meta Ads (API de Insights)
 # --------------------------------------------------------------------------- #
-def build_meta(rows, label):
-    idx = header_index(
-        rows[0] if rows else [],
-        {"day": ["day"], "camp": ["campaign name"], "adset": ["ad set name"], "ad": ["ad name"],
-         "im": ["impressions"], "cl": ["link clicks"], "pv": ["landing page views"], "sp": ["amount spent"]},
-        {"day": 0, "camp": 1, "adset": 2, "ad": 3, "im": 4, "cl": 5, "pv": 6, "sp": 7},
-    )
-    out = []
-    for row in rows[1:]:
-        d = parse_day(cell(row, idx["day"]))
-        if not d:
-            continue
-        sp, im = round(to_float(cell(row, idx["sp"])), 4), to_float(cell(row, idx["im"]))
-        cl, pv = to_float(cell(row, idx["cl"])), to_float(cell(row, idx["pv"]))
+INSIGHTS_FIELDS = "campaign_name,adset_name,ad_name,impressions,inline_link_clicks,spend,actions"
+
+
+def fetch_meta_insights(since: str, until: str) -> list[dict]:
+    """Linhas da API de Insights, por anúncio e por dia (level=ad, time_increment=1),
+    com paginação. Token do usuário de sistema em META_ACCESS_TOKEN (header
+    Authorization, nunca na URL nem em log)."""
+    token = os.environ.get("META_ACCESS_TOKEN", "").strip()
+    if not token:
+        sys.exit("ERRO: META_ACCESS_TOKEN não definido (secret do GitHub Actions com o token "
+                 "do usuário de sistema da Meta).")
+    params = {"level": "ad", "time_increment": "1", "limit": "500", "fields": INSIGHTS_FIELDS,
+              "time_range": json.dumps({"since": since, "until": until})}
+    url = (f"https://graph.facebook.com/{C.META_API_VERSION}/act_{C.META_AD_ACCOUNT_ID}/insights?"
+           + urllib.parse.urlencode(params))
+    rows = []
+    while url:
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "User-Agent": "dash-bot/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                d = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "replace")
+            try:
+                msg = json.loads(body).get("error", {}).get("message", body)
+            except ValueError:
+                msg = body
+            sys.exit(f"ERRO na API da Meta (HTTP {e.code}): {msg[:300]}")
+        rows += d.get("data", [])
+        url = d.get("paging", {}).get("next")
+    return rows
+
+
+def build_meta_api(rows):
+    """Linhas da API -> {"lsc": [...], "evt": [...], "seg": [...]} no formato
+    {d, camp, adset, ad, sp, im, cl, pv}. Painel pelo prefixo da campanha
+    (META_PANELS); campanha sem prefixo conhecido fica fora (avisada no log)."""
+    out = {p: [] for _, p in C.META_PANELS}
+    outras = Counter()
+    for r in rows:
+        camp = (r.get("campaign_name") or "").strip()
+        panel = next((p for pre, p in C.META_PANELS if camp.upper().startswith(pre)), None)
+        sp, im = round(to_float(r.get("spend")), 4), to_float(r.get("impressions"))
+        cl = to_float(r.get("inline_link_clicks"))
+        pv = sum(to_float(a.get("value")) for a in r.get("actions") or [] if a.get("action_type") == "landing_page_view")
         if not (sp or im or cl or pv):
             continue
-        out.append({"d": d, "camp": cell(row, idx["camp"]) or SEM["camp"],
-                    "adset": cell(row, idx["adset"]) or SEM["adset"], "ad": cell(row, idx["ad"]) or SEM["ad"],
-                    "sp": sp, "im": im, "cl": cl, "pv": pv})
-    print(f"  meta {label}: {len(out)} linhas | gasto bruto R$ {sum(r['sp'] for r in out):,.2f}", file=sys.stderr)
+        if panel is None:
+            outras[camp] += sp
+            continue
+        out[panel].append({"d": r.get("date_start"), "camp": camp or SEM["camp"],
+                           "adset": (r.get("adset_name") or "").strip() or SEM["adset"],
+                           "ad": (r.get("ad_name") or "").strip() or SEM["ad"],
+                           "sp": sp, "im": im, "cl": cl, "pv": pv})
+    for p, lst in out.items():
+        print(f"  meta {p}: {len(lst)} linhas | gasto bruto R$ {sum(x['sp'] for x in lst):,.2f}", file=sys.stderr)
+    for camp, sp in outras.items():
+        print(f"  AVISO: campanha sem painel (prefixo desconhecido), fora da dash: {camp!r} R$ {sp:,.2f}",
+              file=sys.stderr)
     return out
 
 
-def build_followers(rows):
-    """Aba "Seguidores ": seg = coluna H (à mão). Vazio = não preenchido (None),
-    diferente de 0. A coluna "Custo por seguidor" é ignorada (a dash calcula)."""
-    idx = header_index(
-        rows[0] if rows else [],
-        {"day": ["day"], "camp": ["campaign name"], "adset": ["ad set name"], "ad": ["ad name"],
-         "im": ["impressions"], "cl": ["link clicks"], "sp": ["amount spent"], "seg": ["seguidores"]},
-        {"day": 0, "camp": 1, "adset": 2, "ad": 3, "im": 4, "cl": 5, "sp": 6, "seg": 7},
-    )
-    out = []
-    for row in rows[1:]:
-        d = parse_day(cell(row, idx["day"]))
-        if not d:
-            continue
-        raw = cell(row, idx["seg"])
-        seg = int(round(to_float(raw))) if raw else None
-        sp, im = round(to_float(cell(row, idx["sp"])), 4), to_float(cell(row, idx["im"]))
-        if not sp and not im and not seg:
-            continue
-        out.append({"d": d, "camp": cell(row, idx["camp"]) or SEM["camp"],
-                    "adset": cell(row, idx["adset"]) or SEM["adset"], "ad": cell(row, idx["ad"]) or SEM["ad"],
-                    "sp": sp, "im": im, "cl": to_float(cell(row, idx["cl"])), "seg": seg})
+def merge_followers(meta_seg, seg_rows):
+    """Seguidores = coluna H da aba "Seguidores " (à mão), cruzada por dia + anúncio
+    com as linhas da API. Vazio = não preenchido (None), diferente de 0."""
+    manual = {}
+    if seg_rows:
+        idx = header_index(seg_rows[0], {"day": ["day"], "ad": ["ad name"], "seg": ["seguidores"]},
+                           {"day": 0, "ad": 3, "seg": 7})
+        for row in seg_rows[1:]:
+            d, raw = parse_day(cell(row, idx["day"])), cell(row, idx["seg"])
+            if d and raw:
+                k = (d, key(cell(row, idx["ad"])))
+                manual[k] = manual.get(k, 0) + int(round(to_float(raw)))
+    out, usados = [], set()
+    for r in meta_seg:
+        k = (r["d"], key(r["ad"]))
+        seg = manual.get(k) if k not in usados else None   # anúncio repetido no dia: conta 1 vez
+        usados.add(k)
+        out.append({k2: v for k2, v in r.items() if k2 != "pv"} | {"seg": seg})
+    sobras = sum(v for k, v in manual.items() if k not in usados)
     print(f"  seguidores: {len(out)} linhas | gasto R$ {sum(r['sp'] for r in out):,.2f} | "
-          f"seguidores {sum(r['seg'] or 0 for r in out)} | linhas sem preencher {sum(1 for r in out if r['seg'] is None)}",
+          f"seguidores {sum(r['seg'] or 0 for r in out)} | linhas sem preencher {sum(1 for r in out if r['seg'] is None)}"
+          + (f" | AVISO: {sobras} seguidores na planilha sem anúncio correspondente na API" if sobras else ""),
           file=sys.stderr)
     return out
-
 
 # --------------------------------------------------------------------------- #
 # Leads (cantores / evento)
@@ -373,10 +414,10 @@ def build_leads(rows, meta, panel, start):
 # --------------------------------------------------------------------------- #
 # Processamento / render
 # --------------------------------------------------------------------------- #
-def process(meta_lsc_rows, meta_evt_rows, seg_rows, leads_lsc_rows, leads_evt_rows):
-    meta_lsc = build_meta(meta_lsc_rows, "cantores")
-    meta_evt = build_meta(meta_evt_rows, "evento")
-    seg = build_followers(seg_rows)
+def process(meta_api_rows, seg_rows, leads_lsc_rows, leads_evt_rows):
+    meta = build_meta_api(meta_api_rows)
+    meta_lsc, meta_evt = meta["lsc"], meta["evt"]
+    seg = merge_followers(meta["seg"], seg_rows)
     leads_lsc, sep_lsc, unk = build_leads(leads_lsc_rows, meta_lsc, "lsc", C.LSC_START)
     leads_evt, sep_evt, _ = build_leads(leads_evt_rows, meta_evt, "evt", C.EVT_START)
 
@@ -429,18 +470,21 @@ def render(data, template_path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--meta-lsc-file", help="CSV local da aba Página1 (tráfego cantores)")
-    ap.add_argument("--meta-evt-file", help="CSV local da aba EVT Presencial SP")
-    ap.add_argument("--seg-file", help="CSV local da aba 'Seguidores '")
+    ap.add_argument("--meta-api-file", help="JSON local com as linhas da API de Insights (em vez de chamar a API)")
+    ap.add_argument("--seg-file", help="CSV local da aba 'Seguidores ' (só a coluna H é usada)")
     ap.add_argument("--leads-lsc-file", help="CSV local da aba Leads (cantores), exportado com headers=2")
     ap.add_argument("--leads-evt-file", help="CSV local da aba Leads Jornada (evento)")
     ap.add_argument("--template", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "template.html"))
     ap.add_argument("--out", default="dist/index.html")
     a = ap.parse_args()
 
+    if a.meta_api_file:
+        with open(a.meta_api_file, encoding="utf-8") as f:
+            meta_api_rows = json.load(f)
+    else:
+        meta_api_rows = fetch_meta_insights(C.META_SINCE, datetime.now(SP).strftime("%Y-%m-%d"))
     data = process(
-        load(C.SPREADSHEET_ID_TRAFEGO, C.SHEET_META_LSC, 1, a.meta_lsc_file),
-        load(C.SPREADSHEET_ID_TRAFEGO, C.SHEET_META_EVT, 1, a.meta_evt_file),
+        meta_api_rows,
         load(C.SPREADSHEET_ID_TRAFEGO, C.SHEET_SEG, 1, a.seg_file),
         load(C.SPREADSHEET_ID_LSC, C.SHEET_LEADS_LSC, C.HEADERS_LEADS_LSC, a.leads_lsc_file),
         load(C.SPREADSHEET_ID_EVT, C.SHEET_LEADS_EVT, C.HEADERS_LEADS_EVT, a.leads_evt_file),

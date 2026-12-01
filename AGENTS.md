@@ -10,7 +10,7 @@ Resumo para agentes (Codex etc.). O contexto completo está em `CLAUDE.md`.
 
 ## Regras que não podem quebrar
 1. Planilhas são **somente leitura**.
-2. Resultado = cadastro real nas bases de leads com `utm_source` Meta; **nunca** a coluna Leads da extração.
+2. Resultado = cadastro real nas bases de leads com `utm_source` Meta; **nunca** os leads reportados pela Meta.
 3. MQL = Etapa atual `Reunião CEO` (só cantores). Taxa = MQL ÷ (MQL + Rejeitado).
 4. Custo por seguidor só com a coluna H preenchida.
 5. Imposto 13,85% (×1,1385) ligado por padrão em todos os custos.

@@ -75,7 +75,7 @@
         <h2 class="sec-title">Investimento &amp; resultados · Cantores + Evento + Seguidores</h2>
         <div class="grid funnel-grid">
           <div class="card"><div class="funnel" id="geralFunnel"></div>
-            <p class="note">Investimento = soma das 3 extrações da Meta (Página1 + EVT Presencial SP + Seguidores). Resultados = cadastros reais nas bases de leads (anúncios Meta, sem duplicados) e seguidores lançados à mão. Cada custo usa o gasto do <b>mesmo</b> painel e do mesmo período.</p>
+            <p class="note">Investimento = soma das campanhas na Meta (cantores + evento + seguidores), lida direto da API da Meta. Resultados = cadastros reais nas bases de leads (anúncios Meta, sem duplicados) e seguidores lançados à mão. Cada custo usa o gasto do <b>mesmo</b> painel e do mesmo período.</p>
             <div class="warn" id="geralWarn" hidden></div>
           </div>
           <div class="panel">
@@ -92,7 +92,7 @@
         <h2 class="sec-title">Funil de cantores (LSC) &amp; evolução diária</h2>
         <div class="grid funnel-grid">
           <div class="card"><div class="funnel" id="lscFunnel"></div>
-            <p class="note">Leads = cadastros reais da aba <b>Leads</b> vindos de anúncio Meta (sem duplicados). MQL = Etapa atual <b>Reunião CEO, Contato inicial, Aguardando live teste, Live teste, Cadastro Backstage, Backstage, Ativo ou Arquivado</b>. A coluna Leads da extração da Meta não é usada.</p>
+            <p class="note">Leads = cadastros reais da aba <b>Leads</b> vindos de anúncio Meta (sem duplicados). MQL = Etapa atual <b>Reunião CEO, Contato inicial, Aguardando live teste, Live teste, Cadastro Backstage, Backstage, Ativo ou Arquivado</b>. Os leads reportados pela Meta não são usados.</p>
             <div class="warn" id="lscWarn" hidden></div>
           </div>
           <div class="panel">
@@ -144,7 +144,7 @@
         <h2 class="sec-title">Funil evento SP (EVT) &amp; evolução diária</h2>
         <div class="grid funnel-grid">
           <div class="card"><div class="funnel" id="evtFunnel"></div>
-            <p class="note">Inscrições = cadastros reais da aba <b>Leads Jornada</b> vindos de anúncio Meta (sem duplicados). Sem MQL neste painel. A coluna Leads da extração da Meta não é usada.</p>
+            <p class="note">Inscrições = cadastros reais da aba <b>Leads Jornada</b> vindos de anúncio Meta (sem duplicados). Sem MQL neste painel. Os leads reportados pela Meta não são usados.</p>
             <div class="warn" id="evtWarn" hidden></div>
           </div>
           <div class="panel">
@@ -181,7 +181,7 @@
         <h2 class="sec-title">Seguidores Instagram &amp; evolução diária</h2>
         <div class="grid funnel-grid">
           <div class="card"><div class="funnel" id="segFunnel"></div>
-            <p class="note">Fonte: aba <b>Seguidores</b> da planilha de tráfego. Gasto, impressões e cliques vêm automáticos; <b>seguidores</b> (coluna H) são lançados à mão. <b>Custo por seguidor</b> = gasto ÷ seguidores, só nas linhas com seguidores preenchidos (0 conta; vazio não).</p>
+            <p class="note">Gasto, impressões e cliques vêm da API da Meta; <b>seguidores</b> vêm da coluna H da aba <b>Seguidores</b>, lançados à mão. <b>Custo por seguidor</b> = gasto ÷ seguidores, só nas linhas com seguidores preenchidos (0 conta; vazio não).</p>
             <div class="warn" id="segFill" hidden></div>
           </div>
           <div class="panel">

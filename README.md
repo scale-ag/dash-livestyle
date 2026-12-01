@@ -3,7 +3,7 @@
 Dashboard estático (HTML/CSS/JS + Chart.js) publicado no GitHub Pages:
 **https://scale-ag.github.io/dash-livestyle/**
 
-Cruza a extração da Meta Ads (Adveronix) com os cadastros reais das bases de leads
+Cruza os dados da Meta Ads (API da Meta, via usuário de sistema da BM) com os cadastros reais das bases de leads
 da Live Style em três painéis — **Captação de Cantores (LSC)**, **Evento Presencial SP
 (EVT)** e **Seguidores Instagram** — mais a Visão Geral, que soma todas as campanhas.
 

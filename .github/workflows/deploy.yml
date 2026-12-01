@@ -42,7 +42,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build dashboard (le as planilhas via gviz, somente leitura)
+      # Meta Ads vem da API de Insights com o token do usuario de sistema da BM
+      # (secret META_ACCESS_TOKEN); leads e seguidores vem das planilhas (gviz).
+      - name: Build dashboard (somente leitura)
+        env:
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
         run: python build/build.py --out dist/index.html
 
       - name: Add .nojekyll
