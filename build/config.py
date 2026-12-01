@@ -18,10 +18,19 @@ CLIENT_SUB = "Cantores · Evento SP · Seguidores"
 # --------------------------------------------------------------------------- #
 # Planilhas (lidas pelo NOME da aba via gviz, com &headers=N)
 # --------------------------------------------------------------------------- #
-# Dash LiveStyle (tráfego, extração Adveronix)
+# Meta Ads — API de Insights, direto da Meta (desde 01/12/2026; antes era a
+# planilha da Adveronix). Token do usuário de sistema da BM ("n8n-ads-reader")
+# no secret META_ACCESS_TOKEN do GitHub Actions — NUNCA em arquivo do repositório.
+META_AD_ACCOUNT_ID = "336817426143057"   # CA01 - Live Style - (Em uso)
+META_API_VERSION = "v23.0"
+META_SINCE = "2026-11-01"                # primeiro dia buscado na API
+# Painel de cada campanha pelo PREFIXO do nome (Campaign Name).
+META_PANELS = (("LSC", "lsc"), ("EVT", "evt"), ("LIVE", "seg"))
+
+# Seguidores do Instagram: a API de anúncios NÃO informa seguidores ganhos. Eles
+# continuam lançados à mão na coluna H da aba "Seguidores " da planilha Dash
+# LiveStyle — é a ÚNICA coisa lida dessa planilha (cruzada por dia + anúncio).
 SPREADSHEET_ID_TRAFEGO = "1McCzHKKJzcF3oeQ4c580qG1L16TI8NRrv0OAhL-MRm4"
-SHEET_META_LSC = "Página1"            # tráfego de cantores
-SHEET_META_EVT = "EVT Presencial SP"  # tráfego do evento
 SHEET_SEG = "Seguidores "             # ATENÇÃO: o nome da aba tem um espaço no final
 
 # Leads - LiveStyle (cadastros de cantores). Linha 1 só agrupa colunas; o

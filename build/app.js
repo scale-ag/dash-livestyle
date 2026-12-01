@@ -1,7 +1,7 @@
 "use strict";
 /* ============================================================================
    Dashboard Live Style — lógica + renderização (client-side).
-   Dados brutos vêm do build.py (DATA): meta_lsc/meta_evt/seg (extração Meta) e
+   Dados brutos vêm do build.py (DATA): meta_lsc/meta_evt/seg (API da Meta) e
    leads_lsc/leads_evt (cadastros reais, anúncio Meta, deduplicados), sep_* (separados).
    Tudo (período, filtro cruzado, imposto, KPIs, tabelas, gráficos) é calculado aqui.
    ============================================================================ */

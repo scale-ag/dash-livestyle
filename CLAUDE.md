@@ -39,24 +39,38 @@ O **Evento não tem taxa de qualificação/MQL** (confirmado pelo cliente).
 Não adicionar métricas, páginas ou gráficos que o cliente não tem. Coluna sem
 fonte de dado não entra.
 
-## Fontes de dados (Google Sheets, SOMENTE LEITURA)
+## Fontes de dados (SOMENTE LEITURA)
 
-Lidas pelo **nome da aba** via gviz:
+**Meta Ads = API de Insights da Meta** (desde 01/12/2026; antes era a planilha da Adveronix).
+- Conexão direta com o **usuário de sistema da BM** (`n8n-ads-reader`, app com acesso à BM mãe e
+  aos ativos). Token no secret **`META_ACCESS_TOKEN`** do GitHub Actions — **nunca** em arquivo do
+  repo nem no chat. Não usar a integração MCP da Meta para isso.
+- Conta: **`act_336817426143057`** (CA01 - Live Style - (Em uso)), `META_AD_ACCOUNT_ID` em
+  `build/config.py`. Busca de `META_SINCE` (01/11/2026) até hoje, `level=ad`, `time_increment=1`:
+  campaign_name, adset_name, ad_name, impressions, `inline_link_clicks` (= Link Clicks),
+  spend e a action `landing_page_view` (= Landing Page Views).
+- Painel pelo **prefixo da campanha**: `LSC` cantores · `EVT` evento · `LIVE` seguidores
+  (`META_PANELS`). Campanha com outro prefixo fica fora e aparece como aviso no log.
+- Conferido em 01/12/2026: 01–29/11 idêntico à planilha da Adveronix linha a linha (gasto,
+  impressões, cliques, page views); a API fica mais atualizada no dia corrente.
+- A API **não informa seguidores ganhos**: eles continuam na coluna H da aba `Seguidores ` da
+  planilha Dash LiveStyle (à mão), cruzados com a API por dia + nome do anúncio. É a única coisa
+  lida dessa planilha.
+
+**Planilhas (Google Sheets)** — lidas pelo **nome da aba** via gviz:
 `https://docs.google.com/spreadsheets/d/<ID>/gviz/tq?tqx=out:csv&headers=<N>&sheet=<nome>`
 — **sem o `&headers=`** o Google funde o cabeçalho com a 1ª linha. IDs e nomes
 de aba ficam em `build/config.py`.
 
 | Planilha | ID | Aba | headers | Uso |
 |---|---|---|---|---|
-| Dash LiveStyle (Adveronix) | `1McCzHKKJzcF3oeQ4c580qG1L16TI8NRrv0OAhL-MRm4` | `Página1` | 1 | Tráfego de **cantores** |
-| | | `EVT Presencial SP` | 1 | Tráfego do **evento** |
-| | | `Seguidores ` (**espaço no final**) | 1 | Campanha de **seguidores** |
+| Dash LiveStyle | `1McCzHKKJzcF3oeQ4c580qG1L16TI8NRrv0OAhL-MRm4` | `Seguidores ` (**espaço no final**) | 1 | **Só a coluna H** (seguidores à mão). `Página1` e `EVT Presencial SP` (Adveronix) **não são mais lidas** |
 | Leads - LiveStyle | `1JTMI-ZJFRcmk2nh8_AQrMzGzAwsX7LMyY8dCF1kUv8M` | `Leads` | **2** | Cadastros de cantores (linha 1 só agrupa colunas) |
 | Artista Ilimitado | `14FFjNMUcnruhXgIqwwuzc0UDX3CP7GSO8T6vXgMyzvQ` | `Leads Jornada` | 1 | Inscrições do evento (**`Leads Ilimitados` NÃO entra** — outro fluxo) |
 
 **Colunas**
-- `Página1` / `EVT Presencial SP`: Day · Campaign Name · Ad Set Name · Ad Name · Impressions · Link Clicks · Landing Page Views · Amount Spent · Leads. **A coluna Leads são eventos da Meta — nunca usar como resultado.**
-- `Seguidores `: Day · Campaign Name · Ad Set Name · Ad Name · Impressions · Link Clicks · Amount Spent · **Seguidores (coluna H, à mão)** · Custo por seguidor (**ignorada**; a dash calcula). Célula vazia em H = não preenchido (≠ 0).
+- Meta (API): os "leads" da Meta **nunca** são usados como resultado.
+- `Seguidores `: usa só Day, Ad Name e **Seguidores (coluna H, à mão)**; gasto/impressões/cliques vêm da API. Célula vazia em H = não preenchido (≠ 0).
 - `Leads` (cantores): A ID · B data de entrada · **D Etapa atual** · N E-mail · O WhatsApp · Q utm_source · R utm_medium · S utm_campaign · T utm_content · U utm_term · Y Embaixador · Z Página de entrada.
 - `Leads Jornada` (evento): A ID · B Entrada · D Etapa · G WhatsApp · H E-mail · T Como chegou · U Quem indicou · V utm_source · W utm_medium · X utm_campaign · Y utm_term · Z utm_content · AC Página de entrada.
 
@@ -67,7 +81,7 @@ O `build.py` casa as colunas pelo nome (aliases) com a posição acima como rese
 - **Resultado = cadastro real** na base de leads (cantores) ou de inscrições
   (evento), **só com `utm_source` da Meta**. Normalização: `Meta Ads`, `Meta-Ads`,
   `Meta+Ads+`, `META` → Meta (comparação sem acento/caixa/símbolos). Gasto vem da
-  extração do Facebook; **CPL = gasto da extração ÷ cadastros da planilha de leads**.
+  API da Meta; **CPL = gasto da API da Meta ÷ cadastros da planilha de leads**.
 - **Não usar "Como chegou"** (Live do Samuel, Instagram, convite etc.) para
   classificar: só conta Meta Ads (pela UTM). Cadastro sem `utm_source` da Meta
   fica fora da contagem ("sem origem Meta Ads").
@@ -145,7 +159,7 @@ bruto foi R$ 586,53 (estáticos ainda gastando; cantores R$ 134).
 
 ```
 build/config.py             # CONFIG DO CLIENTE: planilhas, abas, janelas, etapas, imposto
-build/build.py              # ENGINE: lê as 5 abas (read-only), atribui/deduplica, emite registros brutos e costura os arquivos
+build/build.py              # ENGINE: lê a API da Meta + 3 abas (read-only), atribui/deduplica, emite registros brutos e costura os arquivos
 build/template.html         # esqueleto HTML (placeholders __STYLES__/__APP_JS__/__DATA_JSON__/__BUILD_ID__/__CLIENT_NAME__)
 build/identidade-visual.css # TODAS as cores (temas claro/escuro, paleta, heatmap) — mesmo do modelo
 build/estilos.css           # layout/componentes
@@ -162,8 +176,8 @@ com `st` = mql|dq|na|fora|outra), `leads_evt[]` (`{d,camp,adset,ad,v}`), `sep_ls
 
 **Teste local** (CSVs baixados via gviz — não commitar):
 ```
-python build/build.py --meta-lsc-file lsc_meta.csv --meta-evt-file evt_meta.csv \
-  --seg-file seg.csv --leads-lsc-file leads_lsc.csv --leads-evt-file leads_evt.csv --out dist/index.html
+python build/build.py --meta-api-file api.json --seg-file seg.csv \
+  --leads-lsc-file leads_lsc.csv --leads-evt-file leads_evt.csv --out dist/index.html
 ```
 O log do build (stderr) mostra totais, cadastros sem vínculo (com ID) e etapas desconhecidas.
 
@@ -178,9 +192,13 @@ O log do build (stderr) mostra totais, cadastros sem vínculo (com ID) e etapas 
    (`<meta name="build">`, `cache:'no-store'`) e mostra "Novos dados publicados · Atualizar agora".
    Build na tela: rodapé do menu e "Última atualização" na topbar.
 5. **Lead sem campanha**: conferir no log do build os IDs "sem vínculo" e comparar as
-   UTMs/URL da página de entrada com Campaign/Ad Set/Ad Name da extração.
+   UTMs/URL da página de entrada com Campaign/Ad Set/Ad Name da API da Meta.
 6. **"Deploy falhou: No artifacts named github-pages were found"** (25/11/2026: 41 de 100
    execuções falharam assim e a dash ficou horas desatualizada). Correção: build e deploy em
    **jobs separados** (`build` envia o artefato, `deploy` publica) e o deploy tenta de novo após
    30 s se falhar. Se voltar a acontecer, conferir em Actions qual job falhou; o site fica na
    última versão publicada (horário em "Última atualização").
+7. **Erro da API da Meta no build** ("ERRO na API da Meta" no log do Actions): token expirado ou
+   sem acesso à conta `act_336817426143057`. Gerar novo token do usuário de sistema na BM (permissão
+   `ads_read`, "nunca expira") e atualizar o secret `META_ACCESS_TOKEN`. O site fica na última
+   versão publicada até o build voltar a passar.
