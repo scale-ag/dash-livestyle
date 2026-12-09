@@ -577,7 +577,7 @@ function renderLsc(){
     ['Impressões', intf(t.im), [['CPM',brl(d.cpm)]]],
     ['Cliques', intf(t.cl), [['CTR',pct(d.ctr)],['CPC',brl(d.cpc)]]],
     ['Page Views', intf(t.pv), [['CR',pct(d.cr)],['CPV',brl(d.cpv)]]],
-    ['Leads', intf(t.leads), [['CPL',brl(d.cpl)],['Tx‑Qualif.',pct(d.txq)]], false, 'hl-mql'],
+    ['Leads', intf(t.leads), [['CPL',brl(d.cpl)],['ConvLP',pct(d.convlp)]], false, 'hl-mql'],
     ['MQLs', intf(t.mql), [['Tx‑Qualif.',pct(d.txq)],['CPMQL',brl(d.cpmql)]], false, 'hl-mql'],
   ]);
   setWarn('lscWarn', warnHTML('lsc',fL));
